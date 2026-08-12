@@ -1,6 +1,17 @@
 {
-  "generatedAt": "2026-08-12 14:49:04 +08:00",
+  "generatedAt": "2026-08-12 15:13:43 +08:00",
   "mode": "local-private-content-snapshot",
+  "sync": {
+    "status": "success",
+    "strategy": "incremental",
+    "durationMs": 6653,
+    "added": 0,
+    "updated": 0,
+    "unchanged": 62,
+    "removed": 0,
+    "failed": 0,
+    "errors": []
+  },
   "privacy": {
     "included": [
       "项目名称与阶段",

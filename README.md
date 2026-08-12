@@ -1,8 +1,6 @@
-# vinext-starter
+# CitizenZ OS
 
-A clean full-stack starter running on
-[vinext](https://github.com/cloudflare/vinext), with optional Cloudflare D1 and
-Drizzle support.
+市民 Z 的个人工作流网站。公众号、小红书、知识资产、Skill 与商业项目均以本机目录为事实来源，网站读取经过脱敏和压缩的快照副本。
 
 ## Prerequisites
 
@@ -13,8 +11,9 @@ Drizzle support.
 ```bash
 npm install
 npm run dev
-npm run build
 ```
+
+本机数据更新优先双击项目根目录的 `同步本机数据.cmd`。它会执行增量同步，只重新处理新增或变化的文章。需要重建全部文章副本时使用 `npm run snapshot:full`。
 
 This starter does not use `wrangler.jsonc`.
 
@@ -90,6 +89,8 @@ actions tied to the current ChatGPT user. Leave public content anonymous.
 ## Useful Commands
 
 - `npm run dev`: start local development
+- `npm run snapshot`: incrementally refresh the private local snapshot
+- `npm run snapshot:full`: rebuild every generated article detail and image
 - `npm run build`: verify the vinext build output
 - `npm test`: build the starter and verify its rendered loading skeleton
 - `npm run db:generate`: generate Drizzle migrations after schema changes

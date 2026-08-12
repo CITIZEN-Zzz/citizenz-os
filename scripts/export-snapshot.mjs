@@ -3,22 +3,29 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
+  renameSync,
   rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
+import { createHash } from "node:crypto";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
 const workspaceRoot = resolve(scriptDirectory, "..");
+const forceFullSync = process.argv.includes("--full");
+const outputArgument = process.argv.slice(2).find((argument) => !argument.startsWith("--"));
 const outputPath = resolve(
   workspaceRoot,
-  process.argv[2] ?? "app/data/snapshot.json",
+  outputArgument ?? "app/data/snapshot.json",
 );
 const detailDirectory = resolve(workspaceRoot, "public/article-data");
 const assetDirectory = resolve(workspaceRoot, "public/article-assets");
+const cachePath = resolve(workspaceRoot, "work/snapshot-cache.json");
+const stagingDirectory = resolve(workspaceRoot, "work/snapshot-staging");
+const syncStartedAt = Date.now();
 
 const roots = {
   knowledge: "D:/llm-wiki/wiki",
@@ -187,9 +194,12 @@ function rewriteImages(content, urlsByName) {
   return rewritten;
 }
 
-function assertGeneratedDirectory(target, expectedName) {
-  const publicDirectory = resolve(workspaceRoot, "public");
-  const pathFromPublic = relative(publicDirectory, target);
+function assertGeneratedDirectory(
+  target,
+  expectedName,
+  allowedParent = resolve(workspaceRoot, "public"),
+) {
+  const pathFromPublic = relative(allowedParent, target);
   if (
     basename(target) !== expectedName ||
     pathFromPublic.startsWith("..") ||
@@ -199,10 +209,95 @@ function assertGeneratedDirectory(target, expectedName) {
   }
 }
 
-function resetGeneratedDirectory(target, expectedName) {
-  assertGeneratedDirectory(target, expectedName);
+function resetGeneratedDirectory(target, expectedName, allowedParent = resolve(workspaceRoot, "public")) {
+  assertGeneratedDirectory(target, expectedName, allowedParent);
   rmSync(target, { recursive: true, force: true });
   mkdirSync(target, { recursive: true });
+}
+
+function readJson(path, fallback) {
+  if (!existsSync(path)) return fallback;
+  try {
+    return JSON.parse(readFileSync(path, "utf8"));
+  } catch {
+    return fallback;
+  }
+}
+
+function createFingerprint(projectDirectory, files) {
+  const hash = createHash("sha256");
+  for (const file of [...files].sort((a, b) => a.localeCompare(b, "zh-CN"))) {
+    const stats = statSync(file);
+    hash.update(relative(projectDirectory, file).replaceAll("\\", "/"));
+    hash.update(`:${stats.size}:${Math.trunc(stats.mtimeMs)}\n`);
+  }
+  return hash.digest("hex");
+}
+
+function getExistingDetailSummary(projectId) {
+  const detail = readJson(join(detailDirectory, `${projectId}.json`), null);
+  if (!detail) return null;
+  return {
+    detailAvailable: Array.isArray(detail.documents) && detail.documents.length > 0,
+    documentCount: Array.isArray(detail.documents) ? detail.documents.length : 0,
+    syncedImageCount: Array.isArray(detail.assets) ? detail.assets.length : 0,
+    coverUrl: detail.assets?.[0]?.url ?? "",
+  };
+}
+
+function assertProjectId(projectId) {
+  if (!/^(?:GZH|XHS)-\d{3,}$/u.test(projectId)) {
+    throw new Error(`Unexpected project id: ${projectId}`);
+  }
+}
+
+function removeProjectOutputs(projectId) {
+  assertProjectId(projectId);
+  rmSync(join(detailDirectory, `${projectId}.json`), { force: true });
+  rmSync(join(assetDirectory, projectId), { recursive: true, force: true });
+}
+
+const previousSnapshot = readJson(outputPath, { projects: [] });
+const previousCache = readJson(cachePath, { version: 0, projects: {} });
+const previousCacheProjects = previousCache.projects ?? {};
+const nextCacheProjects = {};
+const seenProjectIds = new Set();
+const previousProjectsById = new Map(
+  (previousSnapshot.projects ?? []).map((project) => [project.id, project]),
+);
+const previousProjectsBySourceKey = new Map(
+  (previousSnapshot.projects ?? []).map((project) => [
+    `${project.platform}:${project.date ? `${project.date}-` : ""}${project.title}`,
+    project,
+  ]),
+);
+const syncResult = {
+  added: 0,
+  updated: 0,
+  unchanged: 0,
+  removed: 0,
+  failed: 0,
+  errors: [],
+};
+
+const nextProjectNumber = { GZH: 1, XHS: 1 };
+for (const project of previousSnapshot.projects ?? []) {
+  const match = project.id?.match(/^(GZH|XHS)-(\d+)$/u);
+  if (match) nextProjectNumber[match[1]] = Math.max(nextProjectNumber[match[1]], Number(match[2]) + 1);
+}
+for (const cachedProject of Object.values(previousCacheProjects)) {
+  const match = cachedProject.projectId?.match(/^(GZH|XHS)-(\d+)$/u);
+  if (match) nextProjectNumber[match[1]] = Math.max(nextProjectNumber[match[1]], Number(match[2]) + 1);
+}
+
+function allocateProjectId(sourceKey, prefix) {
+  const cachedId = previousCacheProjects[sourceKey]?.projectId;
+  if (cachedId) return cachedId;
+  const existingId = previousProjectsBySourceKey.get(sourceKey)?.id;
+  if (existingId) return existingId;
+  const projectId = `${prefix}-${String(nextProjectNumber[prefix]).padStart(3, "0")}`;
+  nextProjectNumber[prefix] += 1;
+  return projectId;
 }
 
 async function createProjectDetail(project, projectDirectory, rawDocuments) {
@@ -232,12 +327,18 @@ async function createProjectDetail(project, projectDirectory, rawDocuments) {
     if (cover) selectedImages.push(cover);
   }
 
+  assertProjectId(project.id);
+  const stagedAssetRoot = join(stagingDirectory, "article-assets");
+  const stagedDetailRoot = join(stagingDirectory, "article-data");
   const projectAssetDirectory = join(assetDirectory, project.id);
-  mkdirSync(projectAssetDirectory, { recursive: true });
+  const stagedProjectAssetDirectory = join(stagedAssetRoot, project.id);
+  rmSync(stagedProjectAssetDirectory, { recursive: true, force: true });
+  mkdirSync(stagedProjectAssetDirectory, { recursive: true });
+  mkdirSync(stagedDetailRoot, { recursive: true });
   const assets = [];
   for (const [index, source] of selectedImages.slice(0, maxImagesPerProject).entries()) {
     const outputName = `asset-${String(index + 1).padStart(2, "0")}.webp`;
-    const outputFile = join(projectAssetDirectory, outputName);
+    const outputFile = join(stagedProjectAssetDirectory, outputName);
     await sharp(source, { animated: false })
       .rotate()
       .resize({ width: 1600, height: 1600, fit: "inside", withoutEnlargement: true })
@@ -272,7 +373,15 @@ async function createProjectDetail(project, projectDirectory, rawDocuments) {
     assets,
     privacyNote: "这是本机阶段文档的脱敏副本；绝对路径、邮箱、手机号与常见密钥格式已隐藏。",
   };
-  writeFileSync(join(detailDirectory, `${project.id}.json`), JSON.stringify(detail), "utf8");
+  const stagedDetailPath = join(stagedDetailRoot, `${project.id}.json`);
+  const detailPath = join(detailDirectory, `${project.id}.json`);
+  writeFileSync(stagedDetailPath, JSON.stringify(detail), "utf8");
+
+  // Replace generated output only after every document and image was processed successfully.
+  rmSync(projectAssetDirectory, { recursive: true, force: true });
+  renameSync(stagedProjectAssetDirectory, projectAssetDirectory);
+  rmSync(detailPath, { force: true });
+  renameSync(stagedDetailPath, detailPath);
 
   return {
     detailAvailable: documents.length > 0,
@@ -285,7 +394,7 @@ async function createProjectDetail(project, projectDirectory, rawDocuments) {
 async function getProjects(root, platform, prefix) {
   const projects = [];
   const directories = listDirectories(root);
-  for (const [index, projectDirectory] of directories.entries()) {
+  for (const projectDirectory of directories) {
     const directFiles = listFiles(projectDirectory, { direct: true });
     const safeFiles = listFiles(projectDirectory);
     const stageFiles = directFiles
@@ -293,7 +402,10 @@ async function getProjects(root, platform, prefix) {
       .sort((a, b) => basename(a).localeCompare(basename(b), "zh-CN"));
     const sourceStatus = getStatus(stageFiles);
     const folderName = basename(projectDirectory);
+    const sourceKey = `${platform}:${folderName}`;
     const dateMatch = folderName.match(/^(\d{4}-\d{2}-\d{2})-/);
+    const projectId = allocateProjectId(sourceKey, prefix);
+    seenProjectIds.add(projectId);
     const milestones = Object.fromEntries(
       Array.from({ length: 7 }, (_, stage) => {
         const key = String(stage).padStart(2, "0");
@@ -301,7 +413,7 @@ async function getProjects(root, platform, prefix) {
       }),
     );
     const project = {
-      id: `${prefix}-${String(index + 1).padStart(3, "0")}`,
+      id: projectId,
       platform,
       title: folderName.replace(/^\d{4}-\d{2}-\d{2}-/, ""),
       date: dateMatch?.[1] ?? "",
@@ -312,6 +424,7 @@ async function getProjects(root, platform, prefix) {
       imageCount: safeFiles.filter((file) => imageExtensions.has(extname(file).toLowerCase())).length,
       milestones,
     };
+    const fingerprint = createFingerprint(projectDirectory, safeFiles);
     const rawDocuments = stageFiles.map((file, documentIndex) => {
       const rawContent = readFileSync(file, "utf8");
       return {
@@ -322,11 +435,53 @@ async function getProjects(root, platform, prefix) {
         rawContent,
       };
     });
+    const cachedProject = previousCacheProjects[sourceKey];
+    const previousProject = previousProjectsById.get(projectId);
+    const existingDetail = getExistingDetailSummary(projectId);
+    const canSeedCache =
+      !forceFullSync && previousCache.version !== 1 && previousProject && existingDetail;
+    const canReuse =
+      !forceFullSync && existingDetail &&
+      ((cachedProject && cachedProject.fingerprint === fingerprint) || canSeedCache);
 
-    projects.push({
-      ...project,
-      ...(await createProjectDetail(project, projectDirectory, rawDocuments)),
-    });
+    let detailSummary;
+    let cacheFingerprint = fingerprint;
+    let successful = true;
+    if (canReuse) {
+      detailSummary = existingDetail;
+      syncResult.unchanged += 1;
+    } else {
+      try {
+        detailSummary = await createProjectDetail(project, projectDirectory, rawDocuments);
+        if (previousProject || cachedProject) syncResult.updated += 1;
+        else syncResult.added += 1;
+      } catch (error) {
+        successful = false;
+        syncResult.failed += 1;
+        syncResult.errors.push({
+          projectId,
+          title: project.title,
+          message: error instanceof Error ? error.message : String(error),
+        });
+        detailSummary = existingDetail ?? {
+          detailAvailable: false,
+          documentCount: 0,
+          syncedImageCount: 0,
+          coverUrl: "",
+        };
+        cacheFingerprint = cachedProject?.fingerprint ?? "";
+      }
+    }
+
+    const projectSummary = { ...project, ...detailSummary };
+    projects.push(projectSummary);
+    if (successful || cachedProject) {
+      nextCacheProjects[sourceKey] = {
+        projectId,
+        fingerprint: cacheFingerprint,
+        updatedAt: project.updatedAt,
+      };
+    }
   }
   return projects;
 }
@@ -397,21 +552,46 @@ function getBusinessProjects(root) {
     });
 }
 
-resetGeneratedDirectory(detailDirectory, "article-data");
-resetGeneratedDirectory(assetDirectory, "article-assets");
+mkdirSync(detailDirectory, { recursive: true });
+mkdirSync(assetDirectory, { recursive: true });
+mkdirSync(dirname(cachePath), { recursive: true });
+resetGeneratedDirectory(stagingDirectory, "snapshot-staging", resolve(workspaceRoot, "work"));
 
 const projects = [
   ...(await getProjects(roots.wechat, "公众号", "GZH")),
   ...(await getProjects(roots.xiaohongshu, "小红书", "XHS")),
 ];
 
+const previousProjectIds = new Set([
+  ...(previousSnapshot.projects ?? []).map((project) => project.id),
+  ...Object.values(previousCacheProjects).map((project) => project.projectId),
+]);
+for (const projectId of previousProjectIds) {
+  if (!projectId || seenProjectIds.has(projectId)) continue;
+  removeProjectOutputs(projectId);
+  syncResult.removed += 1;
+}
+
+const generatedAt = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "Asia/Shanghai",
+  dateStyle: "short",
+  timeStyle: "medium",
+}).format(new Date()) + " +08:00";
+
 const snapshot = {
-  generatedAt: new Intl.DateTimeFormat("sv-SE", {
-    timeZone: "Asia/Shanghai",
-    dateStyle: "short",
-    timeStyle: "medium",
-  }).format(new Date()) + " +08:00",
+  generatedAt,
   mode: "local-private-content-snapshot",
+  sync: {
+    status: syncResult.failed > 0 ? "partial" : "success",
+    strategy: forceFullSync ? "full" : "incremental",
+    durationMs: Date.now() - syncStartedAt,
+    added: syncResult.added,
+    updated: syncResult.updated,
+    unchanged: syncResult.unchanged,
+    removed: syncResult.removed,
+    failed: syncResult.failed,
+    errors: syncResult.errors,
+  },
   privacy: {
     included: [
       "项目名称与阶段",
@@ -434,9 +614,26 @@ const snapshot = {
 
 mkdirSync(dirname(outputPath), { recursive: true });
 writeFileSync(outputPath, JSON.stringify(snapshot, null, 2), "utf8");
+writeFileSync(
+  cachePath,
+  JSON.stringify(
+    {
+      version: 1,
+      generatedAt,
+      projects: nextCacheProjects,
+    },
+    null,
+    2,
+  ),
+  "utf8",
+);
+rmSync(stagingDirectory, { recursive: true, force: true });
 
 const syncedImages = projects.reduce((sum, project) => sum + project.syncedImageCount, 0);
 console.log(`CitizenZ OS snapshot written: ${outputPath}`);
 console.log(`Projects: ${projects.length}`);
 console.log(`Detail documents: ${projects.reduce((sum, project) => sum + project.documentCount, 0)}`);
 console.log(`Synced images: ${syncedImages}`);
+console.log(
+  `Changes: +${syncResult.added} ~${syncResult.updated} =${syncResult.unchanged} -${syncResult.removed} !${syncResult.failed}`,
+);

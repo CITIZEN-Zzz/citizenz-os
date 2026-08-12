@@ -1048,6 +1048,92 @@ input:focus-visible {
   margin-top: 34px;
 }
 
+.sync-panel {
+  margin-top: 34px;
+  padding: 24px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.sync-heading,
+.sync-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.sync-heading h2 {
+  margin: 9px 0 0;
+  font-family: var(--font-display), var(--font-sans), sans-serif;
+  font-size: 26px;
+  letter-spacing: -0.04em;
+}
+
+.sync-state {
+  padding: 6px 9px;
+  border: 1px solid var(--green);
+  border-radius: var(--radius-sm);
+  color: var(--green);
+  font-size: 10px;
+}
+
+.sync-state.partial {
+  border-color: var(--orange);
+  color: var(--orange);
+}
+
+.sync-metrics {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin-top: 22px;
+  border-top: 1px solid var(--ink);
+  border-bottom: 1px solid var(--line-strong);
+}
+
+.sync-footer {
+  align-items: end;
+  padding-top: 18px;
+}
+
+.sync-footer > div {
+  display: grid;
+  gap: 5px;
+}
+
+.sync-footer > div:last-child {
+  text-align: right;
+}
+
+.sync-footer strong {
+  font-size: 12px;
+}
+
+.sync-footer span {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.sync-errors {
+  margin-top: 16px;
+  padding: 12px 14px;
+  border: 1px solid #e7bba9;
+  border-radius: var(--radius-sm);
+  background: var(--orange-soft);
+}
+
+.sync-errors p {
+  margin: 0;
+  color: #74361f;
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+.sync-errors p + p {
+  margin-top: 5px;
+}
+
 .system-grid > section {
   border-top: 1px solid var(--ink);
   padding-top: 18px;
@@ -1645,12 +1731,29 @@ input:focus-visible {
     grid-template-columns: repeat(2, 1fr);
   }
 
+  .sync-metrics {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
   .metric {
     border-bottom: 1px solid var(--line);
   }
 
   .metric:nth-child(2n) {
     border-right: 0;
+  }
+
+  .sync-metrics .metric:last-child {
+    grid-column: 1 / -1;
+  }
+
+  .sync-footer {
+    align-items: start;
+    flex-direction: column;
+  }
+
+  .sync-footer > div:last-child {
+    text-align: left;
   }
 
   .metric:first-child {

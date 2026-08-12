@@ -51,6 +51,17 @@ type Topic = {
 type Snapshot = {
   generatedAt: string;
   mode: string;
+  sync: {
+    status: "success" | "partial";
+    strategy: "incremental" | "full";
+    durationMs: number;
+    added: number;
+    updated: number;
+    unchanged: number;
+    removed: number;
+    failed: number;
+    errors: Array<{ projectId: string; title: string; message: string }>;
+  };
   privacy: { included: string[]; excluded: string[] };
   projects: Project[];
   topics: Topic[];
@@ -109,6 +120,11 @@ function countByStage(projects: Project[], stage: string) {
 
 function formatGeneratedAt(value: string) {
   return value.replace(/:\d{2} [+-]\d{2}:\d{2}$/, "");
+}
+
+function formatDuration(value: number) {
+  if (value < 1000) return `${value} ms`;
+  return `${(value / 1000).toFixed(value < 10000 ? 1 : 0)} 秒`;
 }
 
 function StatusBadge({ children }: { children: string }) {
@@ -636,9 +652,46 @@ export function CitizenZDashboard({ snapshot }: { snapshot: Snapshot }) {
           <section className="view">
             <div className="page-intro">
               <p className="kicker">系统状态</p>
-              <h1>执行成功，不等于投递成功。</h1>
-              <p>初版记录计划与数据边界。实时任务健康状态将在后续接入。</p>
+              <h1>本机是事实来源，网站是可读快照。</h1>
+              <p>增量同步只处理新增或变化的文章；默认更新本地，确认后再统一发布线上。</p>
             </div>
+            <section className="sync-panel">
+              <div className="sync-heading">
+                <div>
+                  <p className="kicker">LOCAL INCREMENTAL SYNC</p>
+                  <h2>{snapshot.sync.status === "success" ? "最近同步完成" : "最近同步部分完成"}</h2>
+                </div>
+                <span className={`sync-state ${snapshot.sync.status}`}>
+                  {snapshot.sync.status === "success" ? "正常" : "有失败项"}
+                </span>
+              </div>
+              <div className="sync-metrics">
+                <Metric value={`+${snapshot.sync.added}`} label="新增" />
+                <Metric value={`~${snapshot.sync.updated}`} label="更新" />
+                <Metric value={snapshot.sync.unchanged} label="未变化" />
+                <Metric value={`-${snapshot.sync.removed}`} label="移除" />
+                <Metric value={snapshot.sync.failed} label="失败" />
+              </div>
+              <footer className="sync-footer">
+                <div>
+                  <strong>一键更新</strong>
+                  <span>双击项目目录中的“同步本机数据.cmd”，完成后刷新此页面。</span>
+                </div>
+                <div>
+                  <strong>{formatDuration(snapshot.sync.durationMs)}</strong>
+                  <span>{formatGeneratedAt(snapshot.generatedAt)} 完成</span>
+                </div>
+              </footer>
+              {snapshot.sync.errors.length > 0 && (
+                <div className="sync-errors">
+                  {snapshot.sync.errors.map((error) => (
+                    <p key={error.projectId}>
+                      <strong>{error.projectId}</strong> {error.title}：{error.message}
+                    </p>
+                  ))}
+                </div>
+              )}
+            </section>
             <div className="system-grid">
               <section>
                 <h2>自动化计划</h2>
