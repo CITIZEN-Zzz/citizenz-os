@@ -24,22 +24,24 @@ CitizenZ OS 是个人编辑部和工作流作战台的结合。它应当像一�
 - 橙色和绿色只表示真实状态，不承担装饰用途。
 - 用网格、边界和排版组织内容，减少卡片、阴影和胶囊组件。
 - 允许少量编辑排版变化，但数据列表保持严格对齐。
+- 深度只用于表达界面层级：固定导航、当前工作面和可操作区域可以轻微抬升，普通内容保持平面。
 
 ## Typography
 
 - **Display and brand:** Bricolage Grotesque
 - **Chinese UI and body:** Noto Sans SC
 - **Data, dates and IDs:** IBM Plex Mono
-- **Loading:** `next/font` with `display: swap`
+- **Loading:** Fontsource 自托管字体包；字体文件随构建产物发布，并使用 `font-display: swap`
 
 ## Color tokens
 
 - `--paper: #F2F0E9`
 - `--surface: #FBFAF6`
 - `--ink: #191A17`
-- `--muted: #73736C`
+- `--muted: #686962`
 - `--line: #D6D2C7`
 - `--blue: #2855DF`
+- `--blue-soft: #E5EAFF`
 - `--orange: #D85A2E`
 - `--green: #23715A`
 
@@ -49,6 +51,7 @@ CitizenZ OS 是个人编辑部和工作流作战台的结合。它应当像一�
 - Density: compact but readable
 - Main spacing scale: 4, 8, 12, 18, 24, 36, 48, 72
 - Radius: 4px controls, 8px grouped surfaces
+- Elevation: `--shadow-low` 用于分组表面，`--shadow-medium` 只用于当前主工作面
 - Avoid shadows unless elevation carries real meaning
 
 ## Layout
@@ -60,7 +63,9 @@ CitizenZ OS 是个人编辑部和工作流作战台的结合。它应当像一�
 
 ## Motion
 
-- Use 160-220ms transitions for navigation, filtering and state feedback.
+- Use 160ms transitions for hover/press feedback and 340ms for view or surface entry.
+- Page entry uses opacity plus a 10-12px vertical offset; data strips may use short staggered entry.
+- Hover elevation should never exceed 4px and must settle immediately on press.
 - Do not use scroll hijacking, parallax, decorative looping or cursor effects.
 - Respect `prefers-reduced-motion`.
 

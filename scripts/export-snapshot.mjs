@@ -12,6 +12,7 @@ import { createHash } from "node:crypto";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
+import { snapshotRoots as roots } from "./snapshot-config.mjs";
 
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
 const workspaceRoot = resolve(scriptDirectory, "..");
@@ -26,16 +27,6 @@ const assetDirectory = resolve(workspaceRoot, "public/article-assets");
 const cachePath = resolve(workspaceRoot, "work/snapshot-cache.json");
 const stagingDirectory = resolve(workspaceRoot, "work/snapshot-staging");
 const syncStartedAt = Date.now();
-
-const roots = {
-  knowledge: "D:/llm-wiki/wiki",
-  wechat: "D:/AgentCorps/hermes/writing/公众号/文章",
-  wechatTopics: "D:/AgentCorps/hermes/writing/公众号/选题池.md",
-  xiaohongshu: "D:/AgentCorps/hermes/writing/小红书/笔记",
-  xiaohongshuTopics: "D:/AgentCorps/hermes/writing/小红书/选题池.md",
-  skills: "D:/AgentCorps/hermes/skills-lab",
-  business: "D:/AgentCorps/hermes/business",
-};
 
 const ignoredDirectories = new Set([
   ".git",
@@ -91,8 +82,11 @@ function formatDate(date, includeTime = true) {
 
 function redactContent(content) {
   return content
-    .replace(/\b[A-Za-z]:\\[^\r\n`]+/g, "[本机路径已隐藏]")
-    .replace(/\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,})\b/g, "[密钥已隐藏]")
+    .replace(/(?<![A-Za-z])[A-Za-z]:[\\/][^\r\n`"'<>]+/g, "[本机路径已隐藏]")
+    .replace(
+      /(?<![A-Za-z0-9_])(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,})/g,
+      "[密钥已隐藏]",
+    )
     .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]{16,}/gi, "Bearer [令牌已隐藏]")
     .replace(/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g, "[令牌已隐藏]")
     .replace(

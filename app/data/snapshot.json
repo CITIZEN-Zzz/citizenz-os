@@ -1,13 +1,13 @@
 {
-  "generatedAt": "2026-08-12 15:13:43 +08:00",
+  "generatedAt": "2026-08-13 16:03:12 +08:00",
   "mode": "local-private-content-snapshot",
   "sync": {
     "status": "success",
-    "strategy": "incremental",
-    "durationMs": 6653,
+    "strategy": "full",
+    "durationMs": 272527,
     "added": 0,
-    "updated": 0,
-    "unchanged": 62,
+    "updated": 64,
+    "unchanged": 0,
     "removed": 0,
     "failed": 0,
     "errors": []
@@ -724,6 +724,30 @@
       "documentCount": 6,
       "syncedImageCount": 4,
       "coverUrl": "/article-assets/GZH-029/asset-01.webp"
+    },
+    {
+      "id": "GZH-030",
+      "platform": "公众号",
+      "title": "做CAD还在从零建模-试试text-to-cad-Skill",
+      "date": "2026-08-12",
+      "stage": "已发布",
+      "sourceStatus": "已发布，待补充链接 / 数据",
+      "updatedAt": "2026-08-13 09:50",
+      "markdownCount": 8,
+      "imageCount": 9,
+      "milestones": {
+        "00": true,
+        "01": true,
+        "02": true,
+        "03": true,
+        "04": true,
+        "05": true,
+        "06": true
+      },
+      "detailAvailable": true,
+      "documentCount": 7,
+      "syncedImageCount": 2,
+      "coverUrl": "/article-assets/GZH-030/asset-01.webp"
     },
     {
       "id": "XHS-001",
@@ -1516,6 +1540,30 @@
       "documentCount": 5,
       "syncedImageCount": 8,
       "coverUrl": "/article-assets/XHS-033/asset-01.webp"
+    },
+    {
+      "id": "XHS-034",
+      "platform": "小红书",
+      "title": "一句话生成可修改CAD？text-to-cad",
+      "date": "2026-08-12",
+      "stage": "已发布",
+      "sourceStatus": "已发布",
+      "updatedAt": "2026-08-13 10:11",
+      "markdownCount": 10,
+      "imageCount": 60,
+      "milestones": {
+        "00": true,
+        "01": true,
+        "02": true,
+        "03": true,
+        "04": true,
+        "05": true,
+        "06": true
+      },
+      "detailAvailable": true,
+      "documentCount": 7,
+      "syncedImageCount": 6,
+      "coverUrl": "/article-assets/XHS-034/asset-01.webp"
     }
   ],
   "topics": [
@@ -1691,6 +1739,12 @@
       "platform": "小红书",
       "date": "2026-08-10",
       "title": "Herdr：多个AI编程Agent，终于不用挨个巡逻",
+      "status": "未标注"
+    },
+    {
+      "platform": "小红书",
+      "date": "2026-08-12",
+      "title": "一句话生成可修改CAD？text-to-cad",
       "status": "未标注"
     }
   ],

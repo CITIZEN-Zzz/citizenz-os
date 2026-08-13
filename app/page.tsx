@@ -1,12 +1,8 @@
-import type { Metadata } from "next";
 import { CitizenZDashboard } from "./citizenz-dashboard";
 import snapshot from "./data/snapshot.json";
-
-export const metadata: Metadata = {
-  title: "CitizenZ OS",
-  description: "市民 Z 的个人工作流系统",
-};
+import type { Snapshot } from "./dashboard-types";
 
 export default function Home() {
-  return <CitizenZDashboard snapshot={snapshot} />;
+  // The generated snapshot is validated by the export script before it reaches the app.
+  return <CitizenZDashboard snapshot={snapshot as unknown as Snapshot} />;
 }

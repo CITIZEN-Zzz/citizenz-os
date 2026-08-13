@@ -1,101 +1,53 @@
 # CitizenZ OS
 
-市民 Z 的个人工作流网站。公众号、小红书、知识资产、Skill 与商业项目均以本机目录为事实来源，网站读取经过脱敏和压缩的快照副本。
+市民 Z 的个人工作流网站。公众号、小红书、知识资产、Skill 与商业项目以本机目录为事实来源，网站只读取经过脱敏和压缩的快照副本。
 
-## Prerequisites
+## 本地运行
 
-- Node.js `>=22.13.0`
-
-## Quick Start
+要求 Node.js `>=22.13.0`。
 
 ```bash
 npm install
 npm run dev
 ```
 
-本机数据更新优先双击项目根目录的 `同步本机数据.cmd`。它会执行增量同步，只重新处理新增或变化的文章。需要重建全部文章副本时使用 `npm run snapshot:full`。
+打开 [http://localhost:3000](http://localhost:3000)。
 
-This starter does not use `wrangler.jsonc`.
+## 数据同步
 
-## Included Shape
+双击项目根目录的 `同步本机数据.cmd` 可执行增量同步，只处理新增或变化的文章。也可以使用命令：
 
-- edit site code under `app/`
-- `.openai/hosting.json` declares optional Sites D1 and R2 bindings
-- `vite.config.ts` simulates declared bindings for local development
-- `db/schema.ts` starts intentionally empty
-- `examples/d1/` contains an optional D1 example surface
-- `drizzle.config.ts` supports local migration generation when needed
-
-## Workspace Auth Headers
-
-Signed-in visitors receive both `oai-authenticated-user-id` and `oai-authenticated-user-email`. Private Sites require every visitor to sign in; public Sites may also have anonymous visitors, for whom neither header is present.
-
-The user ID is stable for the same user on the same Site and different across Sites. Email and name are intended for display or contact purposes.
-
-SIWC-authenticated workspace sites may also receive
-`oai-authenticated-user-full-name` when the user's SIWC profile has a non-empty
-`name` claim. The full-name value is percent-encoded UTF-8 and is accompanied by
-`oai-authenticated-user-full-name-encoding: percent-encoded-utf-8`.
-
-Treat the full name as optional and fall back to email when it is absent:
-
-```tsx
-import { headers } from "next/headers";
-
-export default async function Home() {
-  const requestHeaders = await headers();
-  const userId = requestHeaders.get("oai-authenticated-user-id");
-  const email = requestHeaders.get("oai-authenticated-user-email");
-  const encodedFullName = requestHeaders.get("oai-authenticated-user-full-name");
-  const fullName =
-    encodedFullName &&
-    requestHeaders.get("oai-authenticated-user-full-name-encoding") ===
-      "percent-encoded-utf-8"
-      ? decodeURIComponent(encodedFullName)
-      : null;
-
-  const displayName = fullName ?? email;
-  // ...
-}
+```bash
+npm run snapshot       # 增量同步
+npm run snapshot:full  # 重建全部快照
 ```
 
-## Optional Dispatch-Owned ChatGPT Sign-In
+需要持续自动同步时，双击项目根目录的 `自动同步本机数据.cmd`，或运行：
 
-Import the ready-to-use helpers from `app/chatgpt-auth.ts` when the site needs
-optional or required ChatGPT sign-in:
+```bash
+npm run snapshot:watch
+```
 
-- Use `getChatGPTUser()` for optional signed-in UI.
-- Use `requireChatGPTUser(returnTo)` for server-rendered pages that should send
-  anonymous visitors through Sign in with ChatGPT.
-- Use `chatGPTSignInPath(returnTo)` and `chatGPTSignOutPath(returnTo)` for
-  browser links or actions.
-- Pass a same-origin relative `returnTo` path for the destination after sign-in
-  or sign-out. The helper validates and safely encodes it.
-- Mark protected pages with `export const dynamic = "force-dynamic"` because
-  they depend on per-request identity headers.
+监听程序启动时会先同步一次，之后在本机数据源发生变化时自动更新快照。连续保存会合并处理；保持该窗口开启，关闭窗口或按 `Ctrl+C` 即可停止。自动同步仅更新本机文件，不会上传或部署网站。
 
-Dispatch owns `/signin-with-chatgpt`, `/signout-with-chatgpt`, `/callback`, the
-OAuth cookies, and identity header injection. Do not implement app routes for
-those reserved paths. Routes that do not import and call the helper remain
-anonymous-compatible.
+生成结果位于 `app/data/snapshot.json`、`public/article-data/` 和 `public/article-assets/`。同步脚本负责过滤本机路径、联系方式及其他私密内容。
 
-SIWC establishes identity only; it does not prove workspace membership. Use the
-Sites hosting platform's access policy controls for workspace-wide restrictions,
-or enforce explicit server-side membership or allowlist checks.
+## 代码结构
 
-Use SIWC for account pages, user-specific dashboards, saved records, and write
-actions tied to the current ChatGPT user. Leave public content anonymous.
+- `app/citizenz-dashboard.tsx`：视图切换、文章路由和数据读取
+- `app/components/`：总览、内容管线、文章详情与共享 UI
+- `app/styles/`：对应功能的样式
+- `scripts/export-snapshot.mjs`：本机数据导出与脱敏
+- `scripts/watch-snapshot.mjs`：监听本机数据变化并触发增量同步
+- `DESIGN.md`：设计令牌和界面规则
+- `.openai/hosting.json`：Sites 托管配置
 
-## Useful Commands
+## 验证命令
 
-- `npm run dev`: start local development
-- `npm run snapshot`: incrementally refresh the private local snapshot
-- `npm run snapshot:full`: rebuild every generated article detail and image
-- `npm run build`: verify the vinext build output
-- `npm test`: build the starter and verify its rendered loading skeleton
-- `npm run db:generate`: generate Drizzle migrations after schema changes
+```bash
+npm run lint        # ESLint
+npx tsc --noEmit    # TypeScript
+npm test            # 完整构建与服务端渲染回归测试
+```
 
-## Learn More
-
-- [vinext Documentation](https://github.com/cloudflare/vinext)
-- [Drizzle D1 Guide](https://orm.drizzle.team/docs/get-started/d1-new)
+线上发布与本机同步分开执行；本机的小改动不会自动更新已部署网站。
